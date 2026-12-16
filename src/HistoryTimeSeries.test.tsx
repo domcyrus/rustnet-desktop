@@ -66,7 +66,6 @@ function Harness({
 }
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
 });
 it("keeps unknown intervals as gaps and displays per-second rates with toggles", () => {
   const { container } = render(<Harness />);
@@ -99,25 +98,34 @@ it("does not draw observations with only uncertain counter differences as zero t
   ).toHaveLength(2);
 });
 it("supports reverse range selection and cancels an unfinished drag", () => {
-  vi.stubGlobal("PointerEvent", MouseEvent);
   const onRange = vi.fn();
   render(<Harness onRange={onRange} />);
   const graph = screen.getByRole("img");
+  // Synthetic pointer events do not register an active pointer in jsdom.
+  const capture = vi.fn();
+  const release = vi.fn();
+  Object.assign(graph, {
+    setPointerCapture: capture,
+    releasePointerCapture: release,
+  });
+  const pointerId = 1;
   vi.spyOn(graph, "getBoundingClientRect").mockReturnValue({
     left: 0,
     width: 640,
   } as DOMRect);
-  fireEvent.pointerDown(graph, { clientX: 550, button: 0 });
-  fireEvent.pointerMove(graph, { clientX: 240 });
+  fireEvent.pointerDown(graph, { pointerId, clientX: 550, button: 0 });
+  expect(capture).toHaveBeenCalledWith(pointerId);
+  fireEvent.pointerMove(graph, { pointerId, clientX: 240 });
   expect(document.querySelector(".history-brush")).toBeTruthy();
-  fireEvent.pointerUp(graph, { clientX: 240 });
+  fireEvent.pointerUp(graph, { pointerId, clientX: 240 });
+  expect(release).toHaveBeenCalledWith(pointerId);
   expect(onRange).toHaveBeenCalledWith(start + 10000, start + 40000);
   expect(document.querySelector(".history-brush")).toBeNull();
   onRange.mockClear();
-  fireEvent.pointerDown(graph, { clientX: 100, button: 0 });
-  fireEvent.pointerMove(graph, { clientX: 550 });
+  fireEvent.pointerDown(graph, { pointerId, clientX: 100, button: 0 });
+  fireEvent.pointerMove(graph, { pointerId, clientX: 550 });
   fireEvent.keyDown(graph, { key: "Escape" });
-  fireEvent.pointerUp(graph, { clientX: 550 });
+  fireEvent.pointerUp(graph, { pointerId, clientX: 550 });
   expect(onRange).not.toHaveBeenCalled();
   expect(document.querySelector(".history-crosshair")).toBeNull();
 });
